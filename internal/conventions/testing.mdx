@@ -1,6 +1,6 @@
 ---
 published: "2026-09-17T19:49:01"
-last_updated: "2026-11-24T01:29:36"
+last_updated: "2026-11-26T19:46:07"
 ---
 
 > Cross-language rules for writing tests in Wywy repositories. Applies to every test file in every repo, regardless of language or runner: shell (`bats`), Python (`pytest`), Go (`testing`), C, and anything else.
@@ -58,7 +58,7 @@ In the case the code gives structured output, you might need to use parsing libr
 
 For line-oriented KEY=VALUE, exact-key extraction is field extraction, not raw string matching. If the format has a parser, scanning it is a defect. Strip comments before reading file content. Source-text checks are a last resort; a plaintext-leak guard is a security check, not a value assertion.
 
-Values and fixtures are synthetic and named per [`naming.mdx`](naming.mdx#example-and-mock-values) (`ex-token`, `ex-user@example.com`).
+Every input uses the example value naming convention in [`naming.mdx`](naming.mdx#example-and-mock-values) (`ex-token`, `ex-user@example.com`). This covers expected inputs, fixtures, mock return values, and every value injected through a seam. All of them are synthetic.
 A behavioural test that reads real data to assert on it is data exfiltration, not a test.
 
 Tests should be reproducible. That means we shouldn't copy the ambient environment into a subprocess or exfiltrate secrets or runtime information.
