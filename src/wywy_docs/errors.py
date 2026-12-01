@@ -171,6 +171,12 @@ class DocumentReadError(_MessageMixin, RuntimeError):
     MESSAGE_TEMPLATE = "failed to read document: {error}"
 
 
+class DocumentFormatError(_MessageMixin, RuntimeError):
+    """The document formatter could not be run, timed out, or exited non-zero."""
+
+    MESSAGE_TEMPLATE = "prettier failed: {error}"
+
+
 # ── Installer (CLI, no JSON-RPC mapping) ───────────────────────────────
 
 

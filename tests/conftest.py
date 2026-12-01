@@ -15,7 +15,10 @@ real index databases, or real listening ports:
 from __future__ import annotations
 
 import os
+import shutil
+import sys
 import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -25,6 +28,52 @@ if TYPE_CHECKING:
 
 #: Environment variables that can redirect the server at production state.
 _SERVER_ENV_VARS = ("WYWY_DOCS_DIR", "WYWY_ROOT", "PORT")
+
+#: Fake ``npx`` shim: drains stdin and echoes it unchanged, ignoring argv.
+#: Formatted output then equals its input, making the formatter a pass-through.
+_FAKE_NPX_SCRIPT = """\
+#!{python}
+import sys
+
+sys.stdout.write(sys.stdin.read())
+"""
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _fake_npx_on_path() -> Generator[None, None, None]:
+    """Put a stdin-echoing fake ``npx`` first on ``PATH`` for the session.
+
+    Document writes invoke the pinned Prettier command through ``npx``.  The
+    suite must never require Node or the network, so this shim impersonates
+    ``npx``: it drains stdin and echoes it unchanged, which turns formatting
+    into a pass-through.  Tests that need an observable formatter outcome
+    patch ``PRETTIER_COMMAND`` instead.
+
+    The shim uses the current interpreter and is prepended to ``PATH`` so
+    both in-process ``format_mdx`` calls and subprocess MCP servers resolve
+    it.  The original ``PATH`` is restored at teardown.
+    """
+    fake_dir = Path(tempfile.mkdtemp(prefix="ex-fake-npx-"))
+    fake_path = fake_dir / "npx"
+    fake_path.write_text(
+        _FAKE_NPX_SCRIPT.format(python=sys.executable),
+        encoding="utf-8",
+    )
+    fake_path.chmod(0o755)
+
+    original_path = os.environ.get("PATH")
+    prefix = str(fake_dir)
+    os.environ["PATH"] = (
+        prefix if not original_path else prefix + os.pathsep + original_path
+    )
+    try:
+        yield
+    finally:
+        if original_path is None:
+            os.environ.pop("PATH", None)
+        else:
+            os.environ["PATH"] = original_path
+        shutil.rmtree(fake_dir, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True, scope="session")

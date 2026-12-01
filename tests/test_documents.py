@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import sqlite3
+import sys
 import tempfile
 import unittest
 from datetime import UTC, date, datetime
@@ -30,6 +31,58 @@ from wywy_docs.documents import (
     write_document,
 )
 from wywy_docs.indexer import ParsedFile, build_index, parse_file
+
+EX_CONTENT = "# ex-heading\n"
+EX_SUCCESS = "ex-success"
+EX_FAILURE = "ex-failure"
+EX_TIMEOUT_SECONDS = 0.2
+EX_SLEEP_SECONDS = 5.0
+
+
+def _fake_formatter_script(  # noqa: PLR0913
+    *,
+    expected_path: str | None = None,
+    expected_stdin: str | None = None,
+    stdout: str = "",
+    stderr: str = "",
+    exit_code: int = 0,
+    sleep_seconds: float = 0.0,
+) -> str:
+    """Build a hermetic Python ``-c`` formatter script for the tests.
+
+    The script drains stdin, optionally verifies the forwarded path and body,
+    then writes the configured streams before exiting with *exit_code*.
+    """
+    lines = ["import sys", "import time", "data = sys.stdin.read()"]
+    if expected_path is not None:
+        lines.extend(
+            [
+                f"expected_path = {expected_path!r}",
+                "if sys.argv[1] != '--stdin-filepath':",
+                "    sys.stderr.write('ex-bad-flag: ' + repr(sys.argv[1:]))",
+                "    raise SystemExit(3)",
+                "if sys.argv[2] != expected_path:",
+                "    sys.stderr.write('ex-bad-path: ' + repr(sys.argv[2]))",
+                "    raise SystemExit(3)",
+            ],
+        )
+    if expected_stdin is not None:
+        lines.extend(
+            [
+                f"expected_stdin = {expected_stdin!r}",
+                "if data != expected_stdin:",
+                "    sys.stderr.write('ex-bad-stdin: ' + repr(data))",
+                "    raise SystemExit(3)",
+            ],
+        )
+    if sleep_seconds:
+        lines.append(f"time.sleep({sleep_seconds!r})")
+    if stderr:
+        lines.append(f"sys.stderr.write({stderr!r})")
+    if stdout:
+        lines.append(f"sys.stdout.write({stdout!r})")
+    lines.append(f"raise SystemExit({exit_code!r})")
+    return "\n".join(lines)
 
 
 class BaseDocumentTest(unittest.TestCase):
@@ -321,6 +374,58 @@ class TestWriteDocument(BaseDocumentTest):
         assert str(ctx.value) == "file written but index update failed: boom"
         verify_metadata(self.root, "docs/fail.mdx", present=False)
         assert Path(self.root, "docs", "fail.mdx").is_file()
+
+
+class TestWriteDocumentFormatting(BaseDocumentTest):
+    """Direct tests for formatting through :func:`write_document`."""
+
+    def test_write_document_persists_and_indexes_formatter_output(self) -> None:
+        """A write stores the formatter output and indexes that output."""
+        script = _fake_formatter_script(stdout=EX_SUCCESS)
+
+        with patch(
+            "wywy_docs.documents.PRETTIER_COMMAND",
+            [sys.executable, "-c", script],
+        ):
+            write_document(
+                self.root,
+                self.db_path,
+                "docs",
+                "formatted",
+                "ex-content",
+                None,
+            )
+
+        assert self._parse("docs/formatted.mdx")["content"] == EX_SUCCESS
+        assert self._row("docs/formatted.mdx")[0] == EX_SUCCESS
+
+    def test_write_document_keeps_and_indexes_raw_on_format_failure(self) -> None:
+        """A formatter failure keeps and indexes the raw write, then raises."""
+        from wywy_docs.errors import DocumentFormatError
+
+        script = _fake_formatter_script(stderr=EX_FAILURE, exit_code=2)
+
+        with (
+            patch(
+                "wywy_docs.documents.PRETTIER_COMMAND",
+                [sys.executable, "-c", script],
+            ),
+            pytest.raises(
+                DocumentFormatError,
+                match="prettier failed: ex-failure",
+            ),
+        ):
+            write_document(
+                self.root,
+                self.db_path,
+                "docs",
+                "format-failure",
+                "ex-content",
+                None,
+            )
+
+        assert self._parse("docs/format-failure.mdx")["content"] == "ex-content"
+        assert self._row("docs/format-failure.mdx")[0] == "ex-content"
 
 
 class TestEditDocument(BaseDocumentTest):
@@ -620,6 +725,64 @@ class TestEditDocument(BaseDocumentTest):
         assert parsed["content"] == "body text."
 
 
+class TestEditDocumentFormatting(BaseDocumentTest):
+    """Direct tests for formatting through :func:`edit_document`."""
+
+    def test_edit_document_persists_and_indexes_formatter_output(self) -> None:
+        """An edit stores the formatter output and indexes that output."""
+        self._seed({"docs/edit-formatted.mdx": "ex-content"})
+        script = _fake_formatter_script(stdout=EX_SUCCESS)
+
+        with patch(
+            "wywy_docs.documents.PRETTIER_COMMAND",
+            [sys.executable, "-c", script],
+        ):
+            rel_path, count = edit_document(
+                self.root,
+                self.db_path,
+                "docs",
+                "edit-formatted",
+                "ex-content",
+                "ex-edited",
+                replace_all=False,
+            )
+
+        assert rel_path == "docs/edit-formatted.mdx"
+        assert count == 1
+        assert self._parse("docs/edit-formatted.mdx")["content"] == EX_SUCCESS
+        assert self._row("docs/edit-formatted.mdx")[0] == EX_SUCCESS
+
+    def test_edit_document_keeps_and_indexes_raw_on_format_failure(self) -> None:
+        """A formatter failure keeps and indexes the raw edit, then raises."""
+        from wywy_docs.errors import DocumentFormatError
+
+        self._seed({"docs/edit-format-failure.mdx": "ex-content"})
+        script = _fake_formatter_script(stderr=EX_FAILURE, exit_code=2)
+
+        with (
+            patch(
+                "wywy_docs.documents.PRETTIER_COMMAND",
+                [sys.executable, "-c", script],
+            ),
+            pytest.raises(
+                DocumentFormatError,
+                match="prettier failed: ex-failure",
+            ),
+        ):
+            edit_document(
+                self.root,
+                self.db_path,
+                "docs",
+                "edit-format-failure",
+                "ex-content",
+                "ex-edited",
+                replace_all=False,
+            )
+
+        assert self._parse("docs/edit-format-failure.mdx")["content"] == "ex-edited"
+        assert self._row("docs/edit-format-failure.mdx")[0] == "ex-edited"
+
+
 class TestDocumentHelpers(BaseDocumentTest):
     """Direct tests for the path, date, and write helpers."""
 
@@ -667,3 +830,89 @@ class TestDocumentHelpers(BaseDocumentTest):
             atomic_write(target, "content")
 
         assert list(target_dir.iterdir()) == []
+
+
+class TestFormatMdx(BaseDocumentTest):
+    """Direct tests for :func:`wywy_docs.documents.format_mdx`."""
+
+    def test_format_mdx_returns_formatter_stdout(self) -> None:
+        """The formatter's stdout is returned and stdin/path are forwarded."""
+        from wywy_docs.documents import format_mdx
+
+        abs_path = str(Path(self.root, "docs", "format.mdx"))
+        script = _fake_formatter_script(
+            expected_path=abs_path,
+            expected_stdin=EX_CONTENT,
+            stdout=EX_SUCCESS,
+        )
+
+        with patch(
+            "wywy_docs.documents.PRETTIER_COMMAND",
+            [sys.executable, "-c", script],
+        ):
+            result = format_mdx(EX_CONTENT, abs_path, self.root)
+
+        assert result == EX_SUCCESS
+
+    def test_format_mdx_raises_on_non_zero_exit(self) -> None:
+        """A non-zero formatter exit raises and preserves stderr."""
+        from wywy_docs.documents import format_mdx
+        from wywy_docs.errors import DocumentFormatError
+
+        abs_path = str(Path(self.root, "docs", "format.mdx"))
+        script = _fake_formatter_script(stderr=EX_FAILURE, exit_code=2)
+
+        with (
+            patch(
+                "wywy_docs.documents.PRETTIER_COMMAND",
+                [sys.executable, "-c", script],
+            ),
+            pytest.raises(
+                DocumentFormatError,
+                match="prettier failed: ex-failure",
+            ),
+        ):
+            format_mdx(EX_CONTENT, abs_path, self.root)
+
+    def test_format_mdx_raises_on_timeout(self) -> None:
+        """A formatter that exceeds the timeout raises."""
+        from wywy_docs.documents import format_mdx
+        from wywy_docs.errors import DocumentFormatError
+
+        abs_path = str(Path(self.root, "docs", "format.mdx"))
+        script = _fake_formatter_script(sleep_seconds=EX_SLEEP_SECONDS)
+
+        with (
+            patch(
+                "wywy_docs.documents.PRETTIER_COMMAND",
+                [sys.executable, "-c", script],
+            ),
+            patch(
+                "wywy_docs.documents.PRETTIER_TIMEOUT_SECONDS",
+                EX_TIMEOUT_SECONDS,
+            ),
+            pytest.raises(
+                DocumentFormatError,
+                match=r"prettier failed:.*timed out",
+            ),
+        ):
+            format_mdx(EX_CONTENT, abs_path, self.root)
+
+    def test_format_mdx_raises_when_executable_missing(self) -> None:
+        """A command that cannot be executed raises with the failure prefix."""
+        from wywy_docs.documents import format_mdx
+        from wywy_docs.errors import DocumentFormatError
+
+        abs_path = str(Path(self.root, "docs", "format.mdx"))
+        script = _fake_formatter_script()
+
+        with (
+            patch(
+                "wywy_docs.documents.PRETTIER_COMMAND",
+                [str(Path(self.root, "ex-missing-prettier")), "-c", script],
+            ),
+            pytest.raises(DocumentFormatError) as ctx,
+        ):
+            format_mdx(EX_CONTENT, abs_path, self.root)
+
+        assert str(ctx.value).startswith("prettier failed:")

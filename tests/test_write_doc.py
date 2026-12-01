@@ -7,13 +7,26 @@ validation) live in ``test_documents.py``.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
+import sqlite3
+import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from mcp.types import INVALID_PARAMS
+import pytest
+from mcp.shared.exceptions import McpError
+from mcp.types import (
+    INTERNAL_ERROR,
+    INVALID_PARAMS,
+    CallToolRequest,
+    CallToolRequestParams,
+)
 
+import wywy_docs.server
 from tests.test_server import (
     JsonRpcResponse,
     MCPClient,
@@ -27,6 +40,13 @@ from tests.test_server import (
 from wywy_docs.indexer import parse_file
 
 HOST = "127.0.0.1"
+
+#: Formatter fake that reports ``ex-failure`` on stderr and exits non-zero.
+_FAILING_FORMATTER: list[str] = [
+    sys.executable,
+    "-c",
+    "import sys\nsys.stdin.read()\nsys.stderr.write('ex-failure')\nraise SystemExit(2)",
+]
 
 
 # ===========================================================================
@@ -276,6 +296,74 @@ class TestWriteDocTool(unittest.TestCase):
         )
         assert "error" in resp2
         assert resp2["error"]["code"] == INVALID_PARAMS
+
+
+# ===========================================================================
+# Direct call-tool handler (no subprocess)
+# ===========================================================================
+
+
+class TestWriteDocHandlerFormatFailure(unittest.TestCase):
+    """The call-tool handler maps a formatting failure to ``INTERNAL_ERROR``.
+
+    This class does **not** use ``ServerProcess``.  It invokes
+    ``_call_tool_handler`` directly with a ``CallToolRequest`` while
+    ``wywy_docs.documents.PRETTIER_COMMAND`` is patched to a failing fake, so
+    the real write pipeline runs and the handler boundary is exercised.
+    """
+
+    def setUp(self) -> None:
+        """Create a temp root with an empty index."""
+        self._saved_root = wywy_docs.server._ROOT_DIR
+        self.root_dir = tempfile.mkdtemp()
+        for name in ("docs", "internal", "wywy_docs"):
+            (Path(self.root_dir) / name).mkdir(parents=True, exist_ok=True)
+        build_test_index(self.root_dir, {})
+        wywy_docs.server._ROOT_DIR = self.root_dir
+
+    def tearDown(self) -> None:
+        """Restore the previous root and remove the temp root."""
+        wywy_docs.server._ROOT_DIR = self._saved_root
+        shutil.rmtree(self.root_dir, ignore_errors=True)
+
+    def test_write_handler_maps_format_failure_to_internal_error(self) -> None:
+        """A formatting failure becomes ``INTERNAL_ERROR`` and keeps the raw file."""
+        request = CallToolRequest(
+            params=CallToolRequestParams(
+                name="write_doc",
+                arguments={
+                    "section": "docs",
+                    "path": "fmt-handler",
+                    "content": "ex-content",
+                },
+            ),
+        )
+
+        with (
+            patch("wywy_docs.documents.PRETTIER_COMMAND", _FAILING_FORMATTER),
+            pytest.raises(McpError) as ctx,
+        ):
+            asyncio.run(wywy_docs.server._call_tool_handler(request))
+
+        assert ctx.value.error.code == INTERNAL_ERROR
+        assert ctx.value.error.message == "prettier failed: ex-failure"
+
+        parsed = parse_file(
+            str(Path(self.root_dir, "docs", "fmt-handler.mdx")),
+            root=self.root_dir,
+        )
+        assert parsed["content"] == "ex-content"
+
+        conn = sqlite3.connect(str(Path(self.root_dir, "wywy_docs", "docs_index.db")))
+        try:
+            row = conn.execute(
+                "SELECT content FROM docs_fts WHERE path = ?",
+                ("docs/fmt-handler.mdx",),
+            ).fetchone()
+        finally:
+            conn.close()
+        assert row is not None
+        assert row[0] == "ex-content"
 
 
 if __name__ == "__main__":

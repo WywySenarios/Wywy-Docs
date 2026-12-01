@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
+import sqlite3
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -38,6 +40,13 @@ from tests.test_server import (
 from wywy_docs import indexer
 
 HOST = "127.0.0.1"
+
+#: Formatter fake that reports ``ex-failure`` on stderr and exits non-zero.
+_FAILING_FORMATTER: list[str] = [
+    sys.executable,
+    "-c",
+    "import sys\nsys.stdin.read()\nsys.stderr.write('ex-failure')\nraise SystemExit(2)",
+]
 
 
 # ===========================================================================
@@ -407,6 +416,73 @@ class TestEditDocHandlerIndexFailure(unittest.TestCase):
 
         assert ctx.value.error.code == INTERNAL_ERROR
         assert ctx.value.error.message == "file edited but index update failed: boom"
+
+
+class TestEditDocHandlerFormatFailure(unittest.TestCase):
+    """The call-tool handler maps a formatting failure to ``INTERNAL_ERROR``.
+
+    This class does **not** use ``ServerProcess``.  It invokes
+    ``_call_tool_handler`` directly with a ``CallToolRequest`` while
+    ``wywy_docs.documents.PRETTIER_COMMAND`` is patched to a failing fake, so
+    the real edit pipeline runs and the handler boundary is exercised.
+    """
+
+    def setUp(self) -> None:
+        """Create a temp root with one indexed document."""
+        self._saved_root = wywy_docs.server._ROOT_DIR
+        self.root_dir = tempfile.mkdtemp()
+        for name in ("docs", "internal", "wywy_docs"):
+            (Path(self.root_dir) / name).mkdir(parents=True, exist_ok=True)
+        build_test_index(self.root_dir, {"docs/fmt-handler.mdx": "ex-content"})
+        wywy_docs.server._ROOT_DIR = self.root_dir
+
+    def tearDown(self) -> None:
+        """Restore the previous root and remove the temp root."""
+        wywy_docs.server._ROOT_DIR = self._saved_root
+        shutil.rmtree(self.root_dir, ignore_errors=True)
+
+    def test_edit_handler_maps_format_failure_to_internal_error(self) -> None:
+        """A formatting failure becomes ``INTERNAL_ERROR`` and keeps the raw edit."""
+        request = CallToolRequest(
+            params=CallToolRequestParams(
+                name="edit_doc",
+                arguments={
+                    "section": "docs",
+                    "path": "fmt-handler",
+                    "old_string": "ex-content",
+                    "new_string": "ex-edited",
+                },
+            ),
+        )
+
+        with (
+            patch(
+                "wywy_docs.documents.PRETTIER_COMMAND",
+                _FAILING_FORMATTER,
+            ),
+            pytest.raises(McpError) as ctx,
+        ):
+            asyncio.run(wywy_docs.server._call_tool_handler(request))
+
+        assert ctx.value.error.code == INTERNAL_ERROR
+        assert ctx.value.error.message == "prettier failed: ex-failure"
+
+        parsed = indexer.parse_file(
+            str(Path(self.root_dir, "docs", "fmt-handler.mdx")),
+            root=self.root_dir,
+        )
+        assert parsed["content"] == "ex-edited"
+
+        conn = sqlite3.connect(str(Path(self.root_dir, "wywy_docs", "docs_index.db")))
+        try:
+            row = conn.execute(
+                "SELECT content FROM docs_fts WHERE path = ?",
+                ("docs/fmt-handler.mdx",),
+            ).fetchone()
+        finally:
+            conn.close()
+        assert row is not None
+        assert row[0] == "ex-edited"
 
 
 if __name__ == "__main__":

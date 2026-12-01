@@ -4,6 +4,7 @@ This module owns:
 
 * Document mutation (:func:`write_document`, :func:`edit_document`).
 * Path containment (:func:`normalize_doc_path`, :func:`resolve_section_path`).
+* MDX formatting through the pinned Prettier runner (:func:`format_mdx`).
 * Frontmatter merge and serialization, including the reserved ``published``
   and ``last_updated`` fields.
 * Atomic file writes (:func:`atomic_write`).
@@ -12,9 +13,9 @@ This module owns:
 * The process-wide :data:`INDEX_LOCK` that serializes document writes with
   index mutations.
 
-``write_document`` acquires :data:`INDEX_LOCK` internally; the indexer
-functions never acquire it, so there is one lock owner and no nested
-acquisition.
+:func:`write_document` and :func:`edit_document` acquire :data:`INDEX_LOCK`
+internally; the indexer functions never acquire it, so there is one lock
+owner and no nested acquisition.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from __future__ import annotations
 import logging
 import os
 import sqlite3
+import subprocess
 import tempfile
 import threading
 import time
@@ -32,6 +34,7 @@ import yaml
 
 from wywy_docs.errors import (
     AmbiguousEditError,
+    DocumentFormatError,
     DocumentReadError,
     DocumentWriteError,
     EditTargetNotFoundError,
@@ -58,6 +61,12 @@ logger = logging.getLogger(__name__)
 # exactly once; the indexer functions never do, so there is exactly one lock
 # owner and no nested acquisition.
 INDEX_LOCK = threading.Lock()
+
+
+# Pinned Prettier invocation for MDX formatting. ``npx`` fetches the exact
+# version on first use; no shell is involved.
+PRETTIER_COMMAND: tuple[str, ...] = ("npx", "--yes", "prettier@3.5.3")
+PRETTIER_TIMEOUT_SECONDS = 30
 
 
 # A frontmatter block splits into at most three parts: "", YAML, body.
@@ -117,6 +126,74 @@ def resolve_section_path(root: str, section: str, path: str) -> str:
     if not real_abs.startswith(real_prefix + "/") and real_abs != real_prefix:
         raise PathEscapeError(PathEscapeError.SYMLINK_MESSAGE)
     return abs_path
+
+
+def _resolve_target(root: str, section: Section, path: str) -> tuple[str, str]:
+    """Resolve a document's absolute path and root-relative index key.
+
+    Args:
+        root: Absolute path to the Wywy-Docs root directory.
+        section: ``"docs"`` or ``"internal"``.
+        path: Document path relative to the section directory.
+
+    Returns:
+        The absolute, symlink-resolved path and the ``"{section}/{path}"``
+        index key.
+
+    Raises:
+        PathEscapeError: If the path contains ``..`` traversal or escapes the
+            section directory via a symlink.
+
+    """
+    normalized = normalize_doc_path(path)
+    abs_path = resolve_section_path(root, section, normalized)
+    return abs_path, f"{section}/{normalized}"
+
+
+# ── Formatting ─────────────────────────────────────────────────────────
+
+
+def format_mdx(content: str, abs_path: str, root: Path | str) -> str:
+    """Format *content* as an MDX document at *abs_path*.
+
+    This function does not modify any files.
+    Prettier is invoked without a shell and with a bounded timeout.
+
+    Args:
+        content: Full ``.mdx`` document text.
+        abs_path: Absolute path forwarded via ``--stdin-filepath`` so the
+            formatter can infer the parser from the extension.
+        root: Working directory for the formatter invocation.
+
+    Returns:
+        The formatter's stdout.
+
+    Raises:
+        DocumentFormatError: If the formatter cannot be started, times out,
+            fails to encode/decode, or exits non-zero.
+
+    """
+    try:
+        result = subprocess.run(  # noqa: S603
+            [*PRETTIER_COMMAND, "--stdin-filepath", abs_path],
+            input=content,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=PRETTIER_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise DocumentFormatError(
+            error=f"timed out after {PRETTIER_TIMEOUT_SECONDS}s",
+        ) from e
+    except (OSError, UnicodeError, subprocess.SubprocessError) as e:
+        raise DocumentFormatError(error=e) from e
+
+    if result.returncode != 0:
+        raise DocumentFormatError(error=result.stderr.strip())
+
+    return result.stdout
 
 
 # ── Frontmatter helpers ────────────────────────────────────────────────
@@ -221,7 +298,7 @@ def reindex_after_write(
     rel_path: str,
     abs_path: str,
     *,
-    failure_prefix: str = "file written",
+    failure_prefix: str,
 ) -> None:
     """Re-index the written document; on failure clean up metadata and re-raise.
 
@@ -253,6 +330,60 @@ def reindex_after_write(
         raise IndexUpdateError(action=failure_prefix, error=e) from e
 
 
+def _write_format_and_index(  # noqa: PLR0913
+    root: str,
+    db_path: str,
+    rel_path: str,
+    abs_path: str,
+    full_content: str,
+    *,
+    failure_prefix: str,
+) -> None:
+    """Write, format, and re-index one document.
+
+    In the case that formatting fails, indexing will still be attempted.
+    A formatting failure or indexing failure will not revert changes.
+
+    Args:
+        root: Absolute path to the Wywy-Docs root directory.
+        db_path: Path to the SQLite index database.
+        rel_path: Index key for the document, relative to the root.
+        abs_path: Absolute path to the document being written.
+        full_content: Complete serialized document text.
+        failure_prefix: Prefix for the re-index error raised on failure.
+
+    Raises:
+        DocumentFormatError: If the formatter fails (the raw file remains).
+        DocumentWriteError: If writing the document fails.
+        IndexUpdateError: If the re-index fails.
+
+    """
+    atomic_write(abs_path, full_content)
+
+    try:
+        formatted = format_mdx(full_content, abs_path, root)
+    except DocumentFormatError:
+        reindex_after_write(
+            root,
+            db_path,
+            rel_path,
+            abs_path,
+            failure_prefix=failure_prefix,
+        )
+        raise
+
+    if formatted != full_content:
+        atomic_write(abs_path, formatted)
+
+    reindex_after_write(
+        root,
+        db_path,
+        rel_path,
+        abs_path,
+        failure_prefix=failure_prefix,
+    )
+
+
 # ── Shared write pipeline ──────────────────────────────────────────────
 
 
@@ -265,6 +396,9 @@ def write_document(  # noqa: PLR0913
     frontmatter: dict[str, object] | None,
 ) -> str:
     """Create or update a document through the shared write pipeline.
+
+    The serialized document is formatted with the pinned Prettier runner, and
+    the final on-disk text is indexed.
 
     Args:
         root: Absolute path to the Wywy-Docs root directory.
@@ -283,11 +417,11 @@ def write_document(  # noqa: PLR0913
         ReservedFrontmatterError: If a managed key is supplied.
         InvalidFrontmatterError: If the frontmatter fails validation.
         DocumentWriteError: If the file cannot be written.
+        DocumentFormatError: If the serialized document cannot be formatted.
         IndexUpdateError: If the re-index fails.
 
     """
-    path = normalize_doc_path(path)
-    abs_path = resolve_section_path(root, section, path)
+    abs_path, rel_path = _resolve_target(root, section, path)
 
     parent = Path(abs_path).parent
     if not parent.is_dir():
@@ -306,15 +440,19 @@ def write_document(  # noqa: PLR0913
     except ValueError as e:
         raise InvalidFrontmatterError(error=e) from e
 
-    rel_path = f"{section}/{path}"
-
     with INDEX_LOCK:
         existing_fm = read_existing_frontmatter(root, abs_path)
         merged_fm = _merge_frontmatter(existing_fm, frontmatter)
 
         full_content = _serialize_document(merged_fm, content)
-        atomic_write(abs_path, full_content)
-        reindex_after_write(root, db_path, rel_path, abs_path)
+        _write_format_and_index(
+            root,
+            db_path,
+            rel_path,
+            abs_path,
+            full_content,
+            failure_prefix="file written",
+        )
 
     return rel_path
 
@@ -448,12 +586,11 @@ def edit_document(  # noqa: PLR0913
         AmbiguousEditError: If the match is ambiguous without *replace_all*.
         DocumentReadError: If the document cannot be read.
         DocumentWriteError: If the document cannot be written.
+        DocumentFormatError: If the edited document cannot be formatted.
         IndexUpdateError: If the re-index fails.
 
     """
-    path = normalize_doc_path(path)
-    abs_path = resolve_section_path(root, section, path)
-    rel_path = f"{section}/{path}"
+    abs_path, rel_path = _resolve_target(root, section, path)
 
     with INDEX_LOCK:
         if not Path(abs_path).is_file():
@@ -476,12 +613,12 @@ def edit_document(  # noqa: PLR0913
 
         merged_fm = _merge_frontmatter(parsed["frontmatter"], {})
         full_content = _serialize_document(merged_fm, new_body)
-        atomic_write(abs_path, full_content)
-        reindex_after_write(
+        _write_format_and_index(
             root,
             db_path,
             rel_path,
             abs_path,
+            full_content,
             failure_prefix="file edited",
         )
 
