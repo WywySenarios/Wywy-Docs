@@ -42,6 +42,7 @@ npm --prefix obsidian-plugin ci && npm --prefix obsidian-plugin run build
 Then:
 
 - Enable the `Wywy-Docs` community plugin.
+- In Graph view settings, enable **Attachments** so `.mdx` notes appear; Obsidian classifies every extension except `.md`, `.canvas`, and `.base` as an attachment even though the plugin indexes `.mdx` files as Markdown.
 - Do not enable another `.mdx` extension plugin.
 - Bind nothing — use Obsidian's native Ctrl/Cmd+S save shortcut.
 - Run "Format current file" from the command palette to format the active document.

@@ -9,6 +9,7 @@ import {
 import type { App } from "obsidian";
 
 import { FormatCoordinator } from "./coordinator.js";
+import { installMdxIndexing } from "./indexer.js";
 import { isSaveShortcut, isTrackedDocPath, resolveCliPath } from "./policy.js";
 import { spawnRunner } from "./runner.js";
 
@@ -33,6 +34,8 @@ export default class WywyDocsPlugin extends Plugin {
     this.settings = parseSettings(await this.loadData());
 
     this.registerExtensions(["mdx"], "markdown");
+    const restoreMdxIndexing = installMdxIndexing(this.app);
+    this.register(() => restoreMdxIndexing());
 
     const adapter = this.app.vault.adapter;
     if (!(adapter instanceof FileSystemAdapter)) {

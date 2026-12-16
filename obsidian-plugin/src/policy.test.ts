@@ -3,8 +3,10 @@ import { test } from "node:test";
 
 import {
   buildFormatArgs,
+  isMdxPath,
   isSaveShortcut,
   isTrackedDocPath,
+  mergeMarkdownFiles,
   resolveCliPath,
   shouldFormatAfterSave,
 } from "./policy.js";
@@ -185,5 +187,24 @@ test("test_resolve_cli_path_joins_relative_path_to_base", () => {
   assert.strictEqual(
     resolveCliPath("/ex/vault", "bin/wywy-docs-format"),
     "/ex/vault/bin/wywy-docs-format",
+  );
+});
+
+test("test_is_mdx_path_recognizes_mdx_case_insensitively", () => {
+  assert.strictEqual(isMdxPath("docs/ex-note.mdx"), true);
+  assert.strictEqual(isMdxPath("docs/EX-NOTE.MDX"), true);
+  assert.strictEqual(isMdxPath("docs/ex-note.md"), false);
+  assert.strictEqual(isMdxPath("docs/ex-note.mdx.bak"), false);
+});
+
+test("test_merge_markdown_files_appends_deduped_mdx_paths", () => {
+  const md = { path: "docs/a.md" };
+  const existingMdx = { path: "docs/b.mdx" };
+  const addedMdx = { path: "docs/c.mdx" };
+  const other = { path: "docs/image.png" };
+
+  assert.deepStrictEqual(
+    mergeMarkdownFiles([md, existingMdx], [md, existingMdx, addedMdx, other]),
+    [md, existingMdx, addedMdx],
   );
 });

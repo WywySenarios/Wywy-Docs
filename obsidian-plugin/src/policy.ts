@@ -3,11 +3,34 @@ import { isAbsolute, join } from "node:path";
 export const TRACKED_PREFIXES: readonly string[] = ["docs/", "internal/"];
 export const SAVE_REQUEST_TTL_MS = 5_000;
 
+export function isMdxPath(path: string): boolean {
+  return path.toLowerCase().endsWith(".mdx");
+}
+
 export function isTrackedDocPath(path: string): boolean {
   return (
     path.endsWith(".mdx") &&
     TRACKED_PREFIXES.some((prefix) => path.startsWith(prefix))
   );
+}
+
+export function mergeMarkdownFiles<T extends { path: string }>(
+  markdownFiles: readonly T[],
+  allFiles: readonly T[],
+): T[] {
+  const merged: T[] = [];
+  const seen = new Set<string>();
+  for (const file of markdownFiles) {
+    if (seen.has(file.path)) continue;
+    seen.add(file.path);
+    merged.push(file);
+  }
+  for (const file of allFiles) {
+    if (!isMdxPath(file.path) || seen.has(file.path)) continue;
+    seen.add(file.path);
+    merged.push(file);
+  }
+  return merged;
 }
 
 export interface KeydownLike {
