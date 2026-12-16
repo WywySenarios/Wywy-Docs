@@ -4,3 +4,6 @@ __pycache__/
 .ruff_cache/
 .venv/
 wywy_docs.egg-info/
+.obsidian/
+obsidian-plugin/node_modules/
+obsidian-plugin/dist-test/

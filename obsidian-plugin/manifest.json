@@ -1,0 +1,9 @@
+{
+  "id": "wywy-docs",
+  "name": "Wywy-Docs",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Format Wywy-Docs documents on save and open MDX files in Obsidian.",
+  "author": "Wywy",
+  "isDesktopOnly": true
+}

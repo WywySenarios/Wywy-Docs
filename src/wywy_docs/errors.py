@@ -62,6 +62,12 @@ class InvalidDeletePathError(_MessageMixin, ValueError):
     MESSAGE = "path must be under docs/ or internal/"
 
 
+class InvalidSectionPathError(_MessageMixin, ValueError):
+    """The path is not under ``docs/`` or ``internal/``."""
+
+    MESSAGE = "path must be under docs/ or internal/"
+
+
 class InvalidFrontmatterError(_MessageMixin, ValueError):
     """The frontmatter failed schema validation."""
 

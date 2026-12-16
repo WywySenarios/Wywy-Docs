@@ -27,6 +27,7 @@ from mcp.types import (
     TextContent,
 )
 
+from wywy_docs.config import resolve_root
 from wywy_docs.documents import INDEX_LOCK as _INDEX_LOCK
 from wywy_docs.documents import edit_document, write_document
 from wywy_docs.documents import normalize_doc_path as _normalize_doc_path
@@ -427,10 +428,7 @@ def main() -> None:
     # `_ROOT_DIR` is a module-level mutable shared with tests; the `global`
     # statement is the deliberate mechanism to set it from `main()`.
     global _ROOT_DIR  # noqa: PLW0603
-    _ROOT_DIR = os.environ.get(
-        "WYWY_DOCS_DIR",
-        os.environ.get("WYWY_ROOT", str(Path.cwd())),
-    )
+    _ROOT_DIR = resolve_root()
     _ensure_index(_ROOT_DIR)
     # `or "2530"` guards against an empty PORT env var (e.g. a systemd
     # Environment=PORT=), which would make int("") raise at startup.

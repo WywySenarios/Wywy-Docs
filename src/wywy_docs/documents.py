@@ -41,6 +41,7 @@ from wywy_docs.errors import (
     EmptyOldStringError,
     IndexUpdateError,
     InvalidFrontmatterError,
+    InvalidSectionPathError,
     MalformedFrontmatterError,
     MissingParentDirectoryError,
     PathEscapeError,
@@ -150,6 +151,34 @@ def _resolve_target(root: str, section: Section, path: str) -> tuple[str, str]:
     return abs_path, f"{section}/{normalized}"
 
 
+def resolve_root_path(root: str, path: str) -> tuple[str, str]:
+    """Resolve a root-relative path under ``docs/`` or ``internal/``.
+
+    Args:
+        root: Absolute path to the Wywy-Docs root directory.
+        path: Root-relative path under ``docs/`` or ``internal/``.
+
+    Returns:
+        The absolute path and ``"{section}/{path}"`` index key.
+
+    Raises:
+        InvalidSectionPathError: If the path is not under ``docs/`` or
+            ``internal/``.
+        PathEscapeError: If the path contains ``..`` traversal or escapes the
+            section directory via a symlink.
+
+    """
+    cleaned = path.strip("/")
+    if cleaned.startswith("docs/"):
+        section: Section = "docs"
+    elif cleaned.startswith("internal/"):
+        section = "internal"
+    else:
+        raise InvalidSectionPathError
+
+    return _resolve_target(root, section, cleaned.removeprefix(f"{section}/"))
+
+
 # ── Formatting ─────────────────────────────────────────────────────────
 
 
@@ -194,6 +223,77 @@ def format_mdx(content: str, abs_path: str, root: Path | str) -> str:
         raise DocumentFormatError(error=result.stderr.strip())
 
     return result.stdout
+
+
+def _read_document_text(abs_path: str) -> str:
+    """Read *abs_path* as UTF-8 text, mapping read errors to DocumentReadError."""
+    try:
+        return Path(abs_path).read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as e:
+        raise DocumentReadError(error=e) from e
+
+
+def canonicalize_document(content: str, abs_path: str, root: str) -> str:
+    """Canonicalize *content* and run it through the MDX formatter.
+
+    Args:
+        content: Raw full document text.
+        abs_path: Absolute path of the document.
+        root: Absolute path to the Wywy-Docs root directory.
+
+    Returns:
+        The formatted document text.
+
+    Raises:
+        MalformedFrontmatterError: If the frontmatter cannot be safely
+            rewritten.
+        DocumentFormatError: If the formatter fails.
+
+    """
+    _assert_editable_frontmatter(content)
+    parsed = parse_file(abs_path, root=root, raw=content)
+    merged_frontmatter = _merge_frontmatter(parsed["frontmatter"], {})
+    full_content = _serialize_document(merged_frontmatter, parsed["content"])
+    return format_mdx(full_content, abs_path, root)
+
+
+def format_document(root: str, path: str) -> bool:
+    """Canonicalize and rewrite a document in place when its bytes change.
+
+    Args:
+        root: Absolute path to the Wywy-Docs root directory.
+        path: Root-relative path under ``docs/`` or ``internal/``.
+
+    Returns:
+        Whether the file was rewritten.
+
+    Raises:
+        InvalidSectionPathError: If the path is not under ``docs/`` or
+            ``internal/``.
+        PathEscapeError: If the path contains ``..`` traversal or escapes the
+            section directory via a symlink.
+        DocNotFoundError: If the document has no file on disk.
+        DocumentReadError: If the document cannot be read.
+        MalformedFrontmatterError: If the frontmatter cannot be safely
+            rewritten.
+        DocumentWriteError: If the document cannot be written.
+        DocumentFormatError: If the formatter fails.
+
+    """
+    abs_path, rel_path = resolve_root_path(root, path)
+
+    if not Path(abs_path).is_file():
+        raise DocNotFoundError(rel_path=rel_path)
+
+    original = _read_document_text(abs_path)
+    canonical = canonicalize_document(original, abs_path, root)
+    current = _read_document_text(abs_path)
+
+    if canonical == original or current != original:
+        return False
+
+    atomic_write(abs_path, canonical)
+    return True
 
 
 # ── Frontmatter helpers ────────────────────────────────────────────────

@@ -1,0 +1,5 @@
+# Keep only docs/ and internal/ visible in Obsidian.
+/*
+!/.obsidianignore
+!/docs/
+!/internal/

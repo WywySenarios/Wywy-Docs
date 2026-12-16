@@ -28,6 +28,27 @@ rm "$PWD/wywy_docs/docs_index.db"
 systemctl --user restart wywy-docs-mcp
 ```
 
+## Obsidian
+
+Open the repository root as a vault.
+
+Install the formatter and build the plugin from the repository root:
+
+```sh
+uv sync
+npm --prefix obsidian-plugin ci && npm --prefix obsidian-plugin run build
+```
+
+Then:
+
+- Enable the `Wywy-Docs` community plugin.
+- Do not enable another `.mdx` extension plugin.
+- Bind nothing — use Obsidian's native Ctrl/Cmd+S save shortcut.
+- Run "Format current file" from the command palette to format the active document.
+- Rely on `get_doc` or restart the MCP service for search indexing.
+
+Changing the "Format CLI path" setting takes effect after a plugin reload.
+
 ## MCP tools
 
 ### get_doc

@@ -23,6 +23,15 @@ pipeline {
         }
       }
     }
+
+    stage('plugin-tests') {
+      agent { label 'npm' }
+      steps {
+        withChecks('plugin-tests') {
+          sh 'scripts/tests/plugin.sh'
+        }
+      }
+    }
   }
 
   post {

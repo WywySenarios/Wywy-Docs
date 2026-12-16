@@ -7,6 +7,10 @@
 .ruff_cache/
 wywy_docs/
 *.egg-info/
+.obsidian/
+obsidian-plugin/node_modules/
+obsidian-plugin/dist-test/
+obsidian-plugin/package-lock.json
 
 # Symlink into Wywy-Website-Control; never reformat through it.
 opencode.jsonc
