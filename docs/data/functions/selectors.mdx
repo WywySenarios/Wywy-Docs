@@ -1,18 +1,19 @@
 ---
 title: Selector Functions
-published: 2026-03-05T22:40:32+00:00
+published: "2026-03-05T22:40:32+00:00"
+last_updated: "2026-12-16T14:07:48"
 ---
 
-Selector functions are functions that modify an input matrix by selecting data of interest. The default selector function is the identity function, which does not modify the input matrix.
+[Selector functions](../functions.mdx) are functions that modify an input matrix by selecting data of interest. They are applied by [dashboard components](../dashboard.mdx). The default selector function is the identity function, which does not modify the input matrix.
 
 The input matrix (dataset matrix) is assumed to have 1 independent column and an arbitrary (>=0) number of dependent columns. By convention, selector functions only return data that relates to the dependent columns. If you want to make the independent value to be returned, pass in the independent column twice to make a dependent version of it.
 
 ## Selector types
 
-| Selector type   | Explaination                               |
-| :-------------- | :----------------------------------------- |
-| Row selector    | Return a single row of output as a vector. |
-| Matrix selector | Return a matrix of output.                 |
+| Selector type                                                       | Explaination                               |
+| :------------------------------------------------------------------ | :----------------------------------------- |
+| [Row selector](./selectors/row-selectors/closest_step_selector.mdx) | Return a single row of output as a vector. |
+| [Matrix selector](./selectors/matrix-selectors/step_within.mdx)     | Return a matrix of output.                 |
 
 ## Step-wise Paradigm
 

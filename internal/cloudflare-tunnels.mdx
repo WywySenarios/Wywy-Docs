@@ -1,7 +1,7 @@
 ---
 title: Cloudflare Tunnel Implementation
 published: "2026-10-25T15:58:31"
-last_updated: "2026-10-30T20:41:55"
+last_updated: "2026-12-16T14:07:51"
 ---
 
 Cloudflare Tunnel publishes a service without opening inbound ports.
@@ -12,12 +12,12 @@ The operator-facing overview is in [`docs/cloudflare-tunnels.mdx`](../docs/cloud
 
 There are currently two tunnel implementations. They do not share code; use the one that matches where the workload runs.
 
-| Workload                             | Where                     | Provisioning                                                                      | Runtime                                    |
-| ------------------------------------ | ------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------ |
-| `immich`, `grafana`, `jenkins`, etc. | dev Kubernetes cluster    | `ansible/playbooks/cloudflare/tunnels.yaml` via `ansible/roles/cloudflare_tunnel` | `k8s/base/cloudflared` deployed by Argo CD |
-| `cache`, `master-database`           | prod Docker Compose hosts | manual Cloudflare setup; token stored under `secrets/`                            | cloudflared sidecar container              |
+| Workload                                                                             | Where                     | Provisioning                                                                      | Runtime                                    |
+| ------------------------------------------------------------------------------------ | ------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------ |
+| `immich`, `grafana`, `jenkins`, etc.                                                 | dev Kubernetes cluster    | `ansible/playbooks/cloudflare/tunnels.yaml` via `ansible/roles/cloudflare_tunnel` | `k8s/base/cloudflared` deployed by Argo CD |
+| [`cache`](./services/cache.mdx), [`master-database`](./services/master-database.mdx) | prod Docker Compose hosts | manual Cloudflare setup; token stored under `secrets/`                            | cloudflared sidecar container              |
 
-The Kubernetes implementation is the current pattern. The Compose tunnels predate the cluster and are documented per service under `internal/services/`.
+The Kubernetes implementation is the current pattern. The Compose tunnels predate the cluster and are documented in [`cloudflared` (cache)](./services/cache/containers/cloudflared.mdx) and [`cloudflared` (master-database)](./services/master-database/containers/cloudflared.mdx).
 
 ## Kubernetes tunnel anatomy
 
@@ -75,7 +75,7 @@ The namespace rule is namespace-wide and allows every pod in the target namespac
 
 ## Provisioning flow
 
-The role `ansible/roles/cloudflare_tunnel` is idempotent and performs these steps for each host in `cloudflare_public_hosts`:
+The role `ansible/roles/cloudflare_tunnel` (see [Ansible Conventions](./conventions/tech-stack/ansible.mdx)) is idempotent and performs these steps for each host in `cloudflare_public_hosts`:
 
 1. Validate the inputs, including the hostname regex `^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`. Uppercase or underscore hostnames fail.
 2. Look up the tunnel by name with `is_deleted=false`.
@@ -89,6 +89,8 @@ A rerun does not rewrite an existing token. To rotate a token, delete the `.sops
 The role reads `cloudflare_api_token`, `cloudflare_account_id`, and `cloudflare_zone_id` from `ansible/inventory/<env>/group_vars/all.sops.yaml`. The `community.sops` vars plugin decrypts them during inventory parsing. See [SOPS + age Setup](../docs/sops-setup.mdx).
 
 ## Adding a tunnel
+
+[Vaultwarden](../docs/vaultwarden.mdx) is the worked example below.
 
 1. Add an entry to `cloudflare_public_hosts` in `ansible/playbooks/cloudflare/tunnels.yaml`:
 

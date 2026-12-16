@@ -1,7 +1,8 @@
 ---
 title: Pipeline Statuses — valid values, transitions, and assignment rules
-published: 2026-06-17T00:00:00
-updated: 2026-06-18T00:00:00
+updated: 2026-06-18 00:00:00
+published: "2026-06-17T00:00:00"
+last_updated: "2026-12-16T14:07:52"
 ---
 
 ## Valid status values
@@ -352,3 +353,11 @@ All test files that assert on pipeline or stage status:
 | `tests/test_serializers.py`         | `queued`, `running`, `completed`                                                                                |
 | `state/tests/test_models.py`        | all 7 valid statuses                                                                                            |
 | `state/tests/test_state_manager.py` | all 7 plus invalid values                                                                                       |
+
+## Related conventions
+
+| Convention         | File                                                |
+| ------------------ | --------------------------------------------------- |
+| Agent prompt rules | [`agent-prompts.mdx`](../agent-prompts.mdx)         |
+| Django conventions | [`tech-stack/django.mdx`](../tech-stack/django.mdx) |
+| Testing rules      | [`testing.mdx`](../testing.mdx)                     |

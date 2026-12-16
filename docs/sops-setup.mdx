@@ -1,7 +1,7 @@
 ---
 title: SOPS + age Setup
 published: "2026-07-23T02:48:37+00:00"
-last_updated: "2026-10-24T17:02:39"
+last_updated: "2026-12-16T14:07:50"
 ---
 
 This guide walks through setting up [SOPS](https://github.com/getsops/sops) with the [age](https://age-encryption.org/) encryption backend to store secrets safely in this repository. Once configured, encrypted secrets can be committed to git and decrypted by ArgoCD via a Config Management Plugin during sync.
@@ -151,3 +151,9 @@ mv "$out" ansible/inventory/dev/group_vars/all.sops.yaml
 ```
 
 That last form overwrites the whole store, so use it only for a file with a single value, or merge the existing keys first.
+
+## Related guides
+
+- [Cloudflare Tunnels](./cloudflare-tunnels.mdx)
+- [Vaultwarden](./vaultwarden.mdx)
+- [Website Control](./wywy-website-control.mdx)

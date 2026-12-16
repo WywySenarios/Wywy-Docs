@@ -1,7 +1,7 @@
 ---
 title: Bash Scripting Conventions
 published: "2026-06-05T00:00:00"
-last_updated: "2026-08-10T02:01:29"
+last_updated: "2026-12-16T14:07:55"
 ---
 
 ## Shebang
@@ -144,7 +144,7 @@ printf '%s' "$secret" > "$SECRET_FILE"
 
 ### Rule
 
-Scripts and documentation in this repo MUST NOT instruct the user to type a secret into a command — no `echo '<secret>' |`, no inline `PASSWORD '<secret>'` in `psql -c`, no `-u user:pass`. Provide an interactive helper that prompts with `read -rs` and transports the secret via stdin. `docs/sops-setup.mdx` shows the sops-specific application.
+Scripts and documentation in this repo MUST NOT instruct the user to type a secret into a command — no `echo '<secret>' |`, no inline `PASSWORD '<secret>'` in `psql -c`, no `-u user:pass`. Provide an interactive helper that prompts with `read -rs` and transports the secret via stdin. [SOPS + age Setup](../../../docs/sops-setup.mdx) shows the sops-specific application.
 
 ## Exit codes
 
@@ -174,3 +174,11 @@ shift $((OPTIND - 1))
 | Tool   | Convention file                                                   |
 | ------ | ----------------------------------------------------------------- |
 | Docker | [`tech-stack/docker-images.mdx`](../tech-stack/docker-images.mdx) |
+
+## Related conventions
+
+| Convention                  | File                                            |
+| --------------------------- | ----------------------------------------------- |
+| Shared language conventions | [`_shared.mdx`](./_shared.mdx)                  |
+| Testing conventions         | [`testing.mdx`](../testing.mdx)                 |
+| Install script conventions  | [`install-scripts.mdx`](../install-scripts.mdx) |

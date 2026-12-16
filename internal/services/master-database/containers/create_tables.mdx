@@ -1,6 +1,7 @@
 ---
 title: create_tables (master-database)
-published: 2026-05-22T00:00:00
+published: "2026-05-22T00:00:00"
+last_updated: "2026-12-16T14:08:06"
 ---
 
 ## Purpose
@@ -9,7 +10,7 @@ Reads YAML config and creates databases/tables/columns/schemas/auth tables/PostG
 
 ## Dockerfile
 
-`apps/create_tables/Dockerfile` — `python:3.14.0-slim-bookworm`, non-root user `create_tables`. Entrypoint: `python3 /home/create_tables/create_tables.py`. Same Dockerfile as cache's create_tables.
+`apps/create_tables/Dockerfile` — `python:3.14.0-slim-bookworm`, non-root user `create_tables`. Entrypoint: `python3 /home/create_tables/create_tables.py`. Same Dockerfile as [cache's create_tables](../../cache/containers/create_tables.mdx).
 
 ## Docker Compose
 

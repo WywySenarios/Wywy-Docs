@@ -1,7 +1,8 @@
 ---
 title: Metrics
-published: 2026-03-04T19:44:00+00:00
-lastmod: 2026-03-22T04:06:58+00:00
+lastmod: 2026-03-22 04:06:58+00:00
+published: "2026-03-04T19:44:00+00:00"
+last_updated: "2026-12-16T14:07:49"
 ---
 
 ## What are metrics?
@@ -16,11 +17,11 @@ Metrics are exported columns that can be displayed to the user or used in data a
 
 ## Configuration
 
-Metrics can be configured per table/descriptor inside the main global configuration under the key "metrics". "metrics" should be an array of metrics to export.
+Metrics can be configured per table/descriptor inside the main [global configuration](./configuration.mdx) under the key "metrics". "metrics" should be an array of metrics to export.
 
 ID columns are automatically exported as "\[table name\]\_id" or "\[table name\]\_\[descriptor name\]\_id".
 
-Each metric to export should contain the name of the exported metric, the function to apply before export, the columns to pass into the function, and optionally the arguments to pass into the function.
+Each metric to export should contain the name of the exported metric, the [function](./functions.mdx) to apply before export, the columns to pass into the function, and optionally the arguments to pass into the function.
 
 The function must return a vector with the same length as the number of rows inside the current dataset relating to the current table. The function defaults to the identity function (value does not change).
 

@@ -1,7 +1,7 @@
 ---
 title: Install / uninstall script conventions
 published: "2026-09-22T16:02:28"
-last_updated: "2026-09-22T18:58:37"
+last_updated: "2026-12-16T14:07:54"
 ---
 
 # Install / uninstall script conventions
@@ -9,6 +9,8 @@ last_updated: "2026-09-22T18:58:37"
 Wywy-wide rules for install/uninstall and state-changing shell scripts, across every
 wywy repo. The reference implementation is the wc meta repo (`wc/scripts/install.sh`,
 `wc/scripts/uninstall.sh`, and their `install/` + `uninstall/` step dirs).
+
+Script structure follows [Bash Scripting Conventions](./languages/bash.mdx); secret handling follows [SOPS + age Setup](../../docs/sops-setup.mdx).
 
 ## Non-negotiable
 

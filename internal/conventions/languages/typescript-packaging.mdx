@@ -1,6 +1,7 @@
 ---
 title: TypeScript Packaging Conventions
-published: 2026-06-05T00:00:00
+published: "2026-06-05T00:00:00"
+last_updated: "2026-12-16T14:07:58"
 ---
 
 ## Monorepo structure
@@ -75,3 +76,9 @@ A shared internal SDK package will be extracted from the utility functions curre
 ## Build output
 
 Currently nothing builds TypeScript independently — the Astro/Vite bundler resolves cross-app imports at build time. Future packages may have their own build step producing compiled output in a `dist/` directory.
+
+## Related conventions
+
+| Convention             | File                                 |
+| ---------------------- | ------------------------------------ |
+| TypeScript conventions | [`typescript.mdx`](./typescript.mdx) |

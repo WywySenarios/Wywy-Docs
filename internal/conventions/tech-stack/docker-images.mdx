@@ -1,6 +1,7 @@
 ---
 title: Docker Images Conventions
-published: 2026-05-31T00:00:00
+published: "2026-05-31T00:00:00"
+last_updated: "2026-12-16T14:08:01"
 ---
 
 > **Language:** Bash — see [`languages/bash.mdx`](../languages/bash.mdx).
@@ -82,7 +83,7 @@ Environment-specific overrides are additive — they extend services defined in 
 
 ## Secrets
 
-Sensitive values (API tokens, SSH keys, database passwords) are stored as files in `/etc/Wywy-Website-Control/secrets/` and mounted via Docker secrets:
+Sensitive values (API tokens, SSH keys, database passwords) are stored as files in `/etc/Wywy-Website-Control/secrets/` and mounted via Docker secrets (see [SOPS + age Setup](../../../docs/sops-setup.mdx)):
 
 ```yml
 secrets:
@@ -99,7 +100,7 @@ The `SECRETS_DIR` variable is set in per-service env files.
 
 ## Configuration
 
-Non-sensitive configuration is externalized to `/etc/Wywy-Website-Control/config/` and loaded via `--env-file` or mounted as volumes. Compose files reference config via environment variables — never hardcode paths or values.
+Follow [Configuration Conventions](./configuration.mdx); non-sensitive configuration is externalized to `/etc/Wywy-Website-Control/config/` and loaded via `--env-file` or mounted as volumes. Compose files reference config via environment variables — never hardcode paths or values.
 
 ## Init Containers
 
@@ -171,6 +172,8 @@ networks:
 ## Volumes
 
 Persistent data mounts to `/var/lib/Wywy-Website/<service>/`. Logs mount to `/var/log/Wywy-Website/<service>/`.
+
+See the deprecated [Filesystem Permissions Convention](../filesystem-permissions.mdx) for the legacy host-mount permission tiers.
 
 ```yml
 volumes:

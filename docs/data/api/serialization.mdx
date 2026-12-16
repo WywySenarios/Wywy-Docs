@@ -1,11 +1,12 @@
 ---
 title: Serialization for Database API
-published: 2026-04-09T14:41:55+00:00
+published: "2026-04-09T14:41:55+00:00"
+last_updated: "2026-12-16T14:07:44"
 ---
 
 # Serialization (Out-bound Data)
 
-Data should be serialized to valid JSON.
+Data should be serialized to valid JSON. See [Database Configuration](../configuration.mdx) for schemas and [Database Structure & Configuration](../databases.mdx) for terminology.
 
 ## Complete vs. Incomplete Data
 
@@ -19,7 +20,7 @@ No erroneous columns or sub-columns should ever be passed in. Any server that re
 
 @TODO complete migration
 
-Every JSON key should be in lower_snake_case. This includes constants keys (e.g. "data", "descriptors"). Eventually the API will no longer accept "pretty" keys.
+Every JSON key should be in [lower_snake_case](../../../internal/conventions/naming.mdx). This includes constants keys (e.g. "data", "descriptors"). Eventually the API will no longer accept "pretty" keys.
 
 Developer note: Use toSnakeCase or to_lower_snake_case helper to convert column names into a valid object key.
 

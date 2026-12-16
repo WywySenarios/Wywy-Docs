@@ -1,11 +1,12 @@
 ---
 title: Wywy-Website-Cache
-published: 2026-05-22T00:00:00
+published: "2026-05-22T00:00:00"
+last_updated: "2026-12-16T14:08:02"
 ---
 
 ## Docker Compose
 
-Compose project name: `cache`.
+Compose project name: `cache`. See [Docker Images Conventions](../conventions/tech-stack/docker-images.mdx) for the shared compose layering rules.
 
 Three compose files layered: `base` → `dev`/`prod`/`test`.
 
@@ -15,6 +16,8 @@ Three compose files layered: `base` → `dev`/`prod`/`test`.
 | `docker-compose.dev.yml`         | Dev overrides: watch mode, external network to master-database |
 | `docker-compose.prod.yml`        | Prod overrides: cloudflared tunnel, gunicorn                   |
 | `docker-compose.test.yml`        | Test overrides: test container, ephemeral database             |
+
+The cache is consumed by [Wywy-Website](./website.mdx) and connected to [Master Database](./master-database.mdx) in dev.
 
 ## Docker containers
 

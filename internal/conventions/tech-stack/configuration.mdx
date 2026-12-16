@@ -1,7 +1,7 @@
 ---
 title: Configuration Conventions
 published: "2026-06-05T00:00:00"
-last_updated: "2026-11-14T17:18:12"
+last_updated: "2026-12-16T14:08:00"
 ---
 
 > **Cross-cutting** — applies to all services regardless of language.
@@ -51,6 +51,8 @@ service .env.dev > service .env > universal .env.dev > universal .env
 - `###################################################################################` for section separators.
 
 ### Hostname convention
+
+See [Hostname Conventions](../hostnames.mdx) for the full naming scheme.
 
 **Never use a specific machine hostname as a default value** in `.env` files, `.env.example` templates, or any configuration template committed to the repo. Use `localhost` or an empty value (`HOST=`) as the placeholder instead.
 
@@ -208,7 +210,7 @@ data:
 
 - Extension: `.yml` is kept because the file already exists; new YAML files use `.yaml`.
 - camelCase keys for human-readable config fields.
-- API-facing fields (db names, table names, column names) should use `lower_snake_case` (see [`naming.mdx`](../../naming.mdx)).
+- API-facing fields (db names, table names, column names) should use `lower_snake_case` (see [`naming.mdx`](../naming.mdx)).
 
 ### Test config
 
@@ -245,7 +247,7 @@ Env var names are `PIPELINE_<KEY>` uppercased.
 
 ## Loading config
 
-Docker Compose loads env files via `--env-file` — universal first, then service-specific (see Priority above):
+[Docker Compose](./docker-images.mdx) loads env files via `--env-file` — universal first, then service-specific (see Priority above):
 
 ```bash
 docker compose \

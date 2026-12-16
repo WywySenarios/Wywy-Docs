@@ -1,7 +1,7 @@
 ---
 title: Cloudflare Tunnels
 published: "2026-10-25T04:41:38"
-last_updated: "2026-10-25T15:59:39"
+last_updated: "2026-12-16T14:07:44"
 ---
 
 Cloudflare Tunnel publishes a service without opening inbound ports.
@@ -11,7 +11,7 @@ Ingress rules live in the Cloudflare API and dashboard, not in repository config
 
 A tunnel exposes a service to the internet potentially without authentication.
 
-Services with their own authentication (Vaultwarden, for example) are exposed to login attempts and vulnerability scanning.
+Services with their own authentication ([Vaultwarden](./vaultwarden.mdx), for example) are exposed to login attempts and vulnerability scanning.
 Protect a service with a Cloudflare Access application if desired.
 
 To protect a service, create an Access application in the Cloudflare dashboard and attach an allow policy for the intended users or groups.
