@@ -417,6 +417,11 @@ def main() -> None:
         format="wywy-docs: %(levelname)s %(message)s",
     )
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--host",
+        # @TODO containerize Wywy-Docs so this is no longer needed.
+        default="0.0.0.0",  # noqa: S104
+    )
     parser.add_argument("--port", type=int)
     args, _ = parser.parse_known_args()
     # `_ROOT_DIR` is a module-level mutable shared with tests; the `global`
@@ -430,7 +435,16 @@ def main() -> None:
     # `or "2530"` guards against an empty PORT env var (e.g. a systemd
     # Environment=PORT=), which would make int("") raise at startup.
     port = args.port if args.port is not None else int(os.environ.get("PORT") or "2530")
+    mcp.settings.host = args.host
     mcp.settings.port = port
+    security = mcp.settings.transport_security
+    if security is not None:
+        dev_host = f"dev:{port}"
+        dev_origin = f"http://{dev_host}"
+        if dev_host not in security.allowed_hosts:
+            security.allowed_hosts.append(dev_host)
+        if dev_origin not in security.allowed_origins:
+            security.allowed_origins.append(dev_origin)
     mcp.run(transport="sse")
 
 
