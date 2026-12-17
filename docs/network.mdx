@@ -1,0 +1,66 @@
+---
+title: Networks and Hostnames
+published: "2026-12-17T23:30:21"
+last_updated: "2026-12-17T23:30:21"
+---
+
+Development and production run in separate networks, each with its own OpenWrt router, Proxmox cluster, and Kubernetes cluster. An internal hostname does not identify the environment: both networks publish the same `*.internal` naming scheme, and the router on the network answers it. Public hostnames do identify the environment: dev hostnames carry a `-dev` suffix, prod hostnames do not.
+
+## What resolves where
+
+| Where you are                                              | `*.internal` | Cluster Service DNS | Public `ericzhu.me` hostnames      |
+| ---------------------------------------------------------- | ------------ | ------------------- | ---------------------------------- |
+| Operator machine on the environment network, router as DNS | Yes          | No                  | Yes, through Cloudflare            |
+| Pod dev or prod's Kubernetes cluster                       | Yes          | Yes                 | Yes, subject to pod network policy |
+| Machine outside both networks                              | No           | No                  | Yes, through Cloudflare            |
+
+## Hostname classes
+
+All hostnames are defined by the control repository.
+
+| Class                | Form                                                      | Resolved by           | Defined by                                                    |
+| -------------------- | --------------------------------------------------------- | --------------------- | ------------------------------------------------------------- |
+| Environment-internal | `<name>.internal`                                         | That network's router | Ansible inventory, Terraform VM definitions, router alias map |
+| In-cluster service   | `<service>.<namespace>.svc.cluster.local`                 | Kubernetes CoreDNS    | Service manifests under `k8s/base/`                           |
+| Public               | `<host>.ericzhu.me` (prod), `<host>-dev.ericzhu.me` (dev) | Cloudflare DNS        | `terraform/cloudflare/env/<env>/cloudflare.yaml`              |
+
+## Internal names
+
+Each environment's OpenWrt router is the DNS server for `*.internal` in that network. The router playbook (`ansible/playbooks/openwrt/router.yaml`) builds the records with the `wywy_internal_dns` lookup from the merged Terraform environment (`terraform/proxmox/env/base/proxmox.yaml` plus `terraform/proxmox/env/<env>/proxmox.yaml`) and the Ansible inventory, then renders them as dnsmasq `address` entries in `ansible/playbooks/openwrt/templates/dhcp.j2`.
+
+| Pattern               | Meaning                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `<role>.internal`     | A service endpoint, such as `db.internal` or `files.internal`                                                                |
+| `<role>-<n>.internal` | One member of an ordered set, such as `proxmox-<n>.internal`, `k8s-control-plane-<n>.internal`, or `k8s-worker-<n>.internal` |
+| `gateway.internal`    | The router's LAN address                                                                                                     |
+| `operator.internal`   | The operator workstation from `config/base/network.yaml`                                                                     |
+| `k8s-api.internal`    | The Kubernetes API VIP from `config/base/network.yaml`                                                                       |
+
+Service VM aliases are listed in `openwrt_internal_service_vms` in the router playbook; each alias maps a `.internal` name to its Terraform VM key. Every VM is provisioned with the router as its DNS server (`proxmox_sdn.dns` in `config/base/network.yaml`), and Kubernetes cluster DNS forwards `*.internal` lookups to the node resolver, so pods resolve the same names as the VMs.
+
+Do not edit `/etc/config/dhcp` on the router by hand. The next router playbook run replaces it. Change the inventory, the Terraform VM definitions, or the alias map, then run the router playbook:
+
+```bash
+uv run --directory ansible wywy-ansible --dev playbooks/openwrt/router.yaml
+```
+
+Use `--prod` for the production network.
+
+## In-cluster names
+
+Kubernetes Services resolve through CoreDNS as `<service>.<namespace>.svc.cluster.local`. A pod in the same namespace can use the short `<service>` name; a pod in another namespace uses the Service name and namespace or the FQDN. These names resolve only inside the cluster.
+
+Cloudflare tunnel connectors run as pods, so `terraform/cloudflare/env/<env>/cloudflare.yaml` targets Service FQDNs in the form `http://<service>.<namespace>.svc.cluster.local:<port>`. Use Service names for pod-to-pod calls and tunnel ingress, not public hostnames.
+
+## Public names
+
+Public hostnames are defined in `terraform/cloudflare/env/<env>/cloudflare.yaml`. Terraform creates the tunnel, the ingress rule from the public hostname to the in-cluster Service FQDN, and the proxied CNAME. Dev entries use the `-dev` suffix; prod entries do not.
+
+Public names resolve from anywhere, but traffic reaches the cluster through Cloudflare. Add or change public hostnames in the Terraform environment file, not in the Cloudflare dashboard. See [Cloudflare Tunnels](./cloudflare-tunnels.mdx) for access policies and tunnel operations.
+
+## Common mistakes
+
+- Assuming an `.internal` name identifies dev or prod. The same names exist in both networks. The network you are attached to selects the router and therefore the environment.
+- Using a public hostname from a pod. Use the Kubernetes Service name or FQDN.
+- Using a Service FQDN from outside the cluster. It does not resolve there; use the public hostname.
+- Editing router dnsmasq records or Cloudflare DNS records by hand. Both are generated from repository configuration.
