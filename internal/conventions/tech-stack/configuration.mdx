@@ -1,12 +1,12 @@
 ---
 title: Configuration Conventions
 published: "2026-06-05T00:00:00"
-last_updated: "2026-12-16T14:08:00"
+last_updated: "2026-12-17T15:49:10"
 ---
 
 > **Cross-cutting** — applies to all services regardless of language.
 
-## Consolidation
+schemas## Consolidation
 
 All configuration values that could vary across deployments or environments **MUST** live in the control repo (`/etc/Wywy-Website-Control/config/`) and be loaded via env files, YAML config, or Docker secrets. Never embed an environment-dependent value directly in application code or service-level `.env` files.
 
@@ -263,3 +263,16 @@ docker compose \
 The control-repo run scripts (`scripts/run/<service>.sh`) assemble the compose files and env-file lists per mode — prefer them over invoking `docker compose` directly.
 
 Compose files reference config via environment variables — never hardcode paths or values.
+
+## Testing and Validation
+
+All schema **shall be tested with schema tests**. See [schema tests](../testing.mdx#schema-tests) for more detail.
+
+## Related conventions
+
+| Convention              | File                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| Schema tests            | [`../testing.mdx#schema-tests`](../testing.mdx#schema-tests)                     |
+| Example and mock values | [`../naming.mdx#example-and-mock-values`](../naming.mdx#example-and-mock-values) |
+| Hostnames and IPs       | [`../hostnames.mdx`](../hostnames.mdx)                                           |
+| Docker images           | [`docker-images.mdx`](docker-images.mdx)                                         |
